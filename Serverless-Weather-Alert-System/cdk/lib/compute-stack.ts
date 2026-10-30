@@ -1,7 +1,6 @@
 import * as cdk from 'aws-cdk-lib';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
-import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
@@ -19,7 +18,6 @@ interface ComputeStackProps extends cdk.StackProps {
   weatherResultQueue: sqs.Queue;
   adviceRequestQueue: sqs.Queue;
   notifyQueue: sqs.Queue;
-  dataBucket: s3.Bucket;
 }
 
 export class WeatherAlertComputeStack extends cdk.Stack {

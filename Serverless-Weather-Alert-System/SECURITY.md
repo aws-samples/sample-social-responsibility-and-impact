@@ -72,6 +72,7 @@ dependencies of `web-ui` and `cdk` are audited separately with `npm audit --omit
 - Lambda functions run with least-privilege IAM roles
 - DynamoDB encryption at rest enabled
 - SQS queues encrypted
+- S3 server access logging for the data and web-UI buckets to a dedicated, encrypted log bucket with 90-day expiry
 - VPC isolation where applicable
 
 ## Supported Versions

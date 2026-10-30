@@ -13,6 +13,7 @@ import { NagSuppressions } from 'cdk-nag';
 
 interface WebHostingStackProps extends cdk.StackProps {
   notifyQueue: sqs.Queue;
+  accessLogsBucket: s3.IBucket;
 }
 
 export class WeatherAlertWebHostingStack extends cdk.Stack {
@@ -120,7 +121,8 @@ export class WeatherAlertWebHostingStack extends cdk.Stack {
       versioned: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
       enforceSSL: true,
-      serverAccessLogsPrefix: 'access-logs/',
+      serverAccessLogsBucket: props.accessLogsBucket,
+      serverAccessLogsPrefix: 'web-ui-bucket/',
     });
 
     // CloudFront Origin Access Control (OAC) - recommended over OAI
