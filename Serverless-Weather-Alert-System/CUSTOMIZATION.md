@@ -12,6 +12,8 @@ This guide shows you how to adapt the Serverless Weather Alert System for your s
 4. **Customize AI prompts** (what advice to generate?)
 5. **Update UI labels** (how to display information?)
 
+> **Responsible AI and data protection.** This sample generates health and safety advice with a foundation model and handles health-related personal data. Generated messages are general information, not medical advice, and need clinician or program-owner review before real recipients are messaged. Adopters own compliance with data-protection law and SMS consent. Read [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md) before deploying with real data.
+
 ---
 
 ## 1️⃣ Choose Your Use Case
@@ -461,9 +463,9 @@ def get_weather_provider():
     provider_name = os.environ.get('WEATHER_PROVIDER', 'tomorrow_io')
     
     if provider_name == 'tomorrow_io':
-        return TomorrowIOProvider(os.environ['TOMORROW_IO_API_KEY'])
+        return TomorrowIOProvider(get_api_key())  # reads TOMORROW_IO_SECRET_NAME from Secrets Manager
     elif provider_name == 'openweather':
-        return OpenWeatherProvider(os.environ['OPENWEATHER_API_KEY'])
+        return OpenWeatherProvider(get_secret(os.environ['OPENWEATHER_SECRET_NAME']))
     else:
         raise ValueError(f"Unknown provider: {provider_name}")
 
@@ -496,47 +498,32 @@ const scheduleRule = new events.Rule(this, 'WeatherCheck', {
 
 The system includes an SMS Lambda (currently optional):
 
-```python
-# lambda/send-sms/index.py
-import os
-from africastalking import SMS
+The function reads its credentials from Secrets Manager at runtime. Create the secret as JSON:
 
-def lambda_handler(event, context):
-    """Send SMS via Africa's Talking."""
-    sms = SMS(
-        username=os.environ['AT_USERNAME'],
-        api_key=os.environ['AT_API_KEY']
-    )
-    
-    for record in event['Records']:
-        msg = json.loads(record['body'])
-        
-        sms.send(
-            message=msg['advice'],
-            recipients=[msg['phone_number']]
-        )
+```bash
+aws secretsmanager create-secret \
+  --name weather-alert-system/sms-credentials \
+  --secret-string '{"apiKey":"YOUR_KEY","username":"YOUR_USERNAME"}'
 ```
 
-Enable in CDK:
+The deployed function already receives the secret name through `SMS_SECRET_NAME` and has
+`grantRead` on it, so credentials are never placed in environment variables or the
+CloudFormation template. To start sending, enable the queue trigger:
 
 ```typescript
-// cdk/lib/compute-stack.ts
-const sendSmsFn = new lambda.Function(this, 'SendSMS', {
-  runtime: lambda.Runtime.PYTHON_3_12,
-  handler: 'index.lambda_handler',
-  code: lambda.Code.fromAsset('lambda/send-sms'),
-  environment: {
-    AT_USERNAME: 'your_username',
-    AT_API_KEY: secretsmanager.Secret.fromSecretNameV2(
-      this, 'ATApiKey', 'africastalking/api-key'
-    ).secretValue.toString(),
-  },
-});
-
-// Connect to NotifyQueue
-notifyQueue.grantConsumeMessages(sendSmsFn);
-sendSmsFn.addEventSource(new SqsEventSource(notifyQueue));
+// cdk/lib/compute-stack.ts (uncomment the block at the end of the SendAdviceSMSFn section)
+this.sendAdviceSMSFn.addEventSource(
+  new SqsEventSource(props.notifyQueue, {
+    batchSize: 10,
+    maxBatchingWindow: cdk.Duration.seconds(5),
+    reportBatchItemFailures: true,
+  })
+);
 ```
+
+To swap providers, change `send_sms()` in `lambda/send-sms/index.py` and keep the same
+pattern: secret name in the environment, value fetched once per container with
+`get_credentials()`, key sent in a header, and only the exception class and HTTP status logged.
 
 ### Custom Map Markers
 
@@ -597,7 +584,8 @@ Load into DynamoDB:
 
 ```bash
 cd scripts
-python load-sample-data.py test-bucket test-data.json RecipientsTable
+# DATA_BUCKET is the data bucket name from the WeatherAlertDataStack outputs (see scripts/README.md)
+python load-sample-data.py $DATA_BUCKET test-data.json RecipientsTable
 ```
 
 ### 2. Test Lambda Functions Individually
@@ -673,6 +661,10 @@ Before deploying your customized system:
 - [ ] End-to-end workflow tested
 - [ ] CloudWatch alarms configured
 - [ ] Documentation updated
+- [ ] Domain expert (clinician, safety authority) has reviewed prompts, knowledge base, and sample outputs
+- [ ] Amazon Bedrock Guardrail created and `BEDROCK_GUARDRAIL_ID` / `BEDROCK_GUARDRAIL_VERSION` set
+- [ ] Disclaimer text in `lambda/message-generator/index.py` updated for your domain and languages
+- [ ] Legal and data-protection review completed for your jurisdiction (see [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md))
 
 ---
 

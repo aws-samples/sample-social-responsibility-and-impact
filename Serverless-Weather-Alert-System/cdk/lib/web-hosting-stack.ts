@@ -111,68 +111,6 @@ export class WeatherAlertWebHostingStack extends cdk.Stack {
     });
 
     // ============================================
-    // API Gateway for SQS Polling (Secure)
-    // ============================================
-    
-    // Lambda function to poll SQS and return messages
-    const sqsPollerFn = new lambda.Function(this, 'SQSPollerFunction', {
-      functionName: 'WeatherAlert-SQSPoller',
-      runtime: lambda.Runtime.PYTHON_3_14,
-      handler: 'index.lambda_handler',
-      code: lambda.Code.fromAsset('../lambda/sqs-poller'),
-      timeout: cdk.Duration.seconds(30),
-      environment: {
-        NOTIFY_QUEUE_URL: props.notifyQueue.queueUrl,
-      },
-    });
-
-    // Grant SQS read permissions
-    props.notifyQueue.grantConsumeMessages(sqsPollerFn);
-
-    // API Gateway with Cognito authorizer
-    const api = new apigateway.RestApi(this, 'WeatherAlertAPI', {
-      restApiName: 'Weather Alert API',
-      description: 'Secure API for fetching weather alerts',
-      deployOptions: {
-        stageName: 'prod',
-        throttlingRateLimit: 100,
-        throttlingBurstLimit: 200,
-        // Logging disabled - requires CloudWatch Logs role setup
-        // loggingLevel: apigateway.MethodLoggingLevel.INFO,
-        // dataTraceEnabled: true,
-        metricsEnabled: true,
-      },
-      defaultCorsPreflightOptions: {
-        allowOrigins: apigateway.Cors.ALL_ORIGINS, // Will be restricted by CloudFront
-        allowMethods: apigateway.Cors.ALL_METHODS,
-        allowHeaders: [
-          'Content-Type',
-          'X-Amz-Date',
-          'Authorization',
-          'X-Api-Key',
-          'X-Amz-Security-Token',
-        ],
-      },
-    });
-
-    // Cognito authorizer
-    const authorizer = new apigateway.CognitoUserPoolsAuthorizer(this, 'CognitoAuthorizer', {
-      cognitoUserPools: [this.userPool],
-      authorizerName: 'WeatherAlertCognitoAuthorizer',
-    });
-
-    // API endpoint: GET /messages
-    const messages = api.root.addResource('messages');
-    messages.addMethod(
-      'GET',
-      new apigateway.LambdaIntegration(sqsPollerFn),
-      {
-        authorizer,
-        authorizationType: apigateway.AuthorizationType.COGNITO,
-      }
-    );
-
-    // ============================================
     // S3 Bucket for Static Website
     // ============================================
     this.webBucket = new s3.Bucket(this, 'WeatherAlertWebBucket', {
@@ -244,6 +182,71 @@ export class WeatherAlertWebHostingStack extends cdk.Stack {
       // logFilePrefix: 'cloudfront-logs/',
       minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
     });
+
+    // ============================================
+    // API Gateway for SQS Polling (Secure)
+    // Declared after the distribution so CORS can be pinned to its domain name
+    // ============================================
+    
+    // Lambda function to poll SQS and return messages
+    const sqsPollerFn = new lambda.Function(this, 'SQSPollerFunction', {
+      functionName: 'WeatherAlert-SQSPoller',
+      runtime: lambda.Runtime.PYTHON_3_14,
+      handler: 'index.lambda_handler',
+      code: lambda.Code.fromAsset('../lambda/sqs-poller'),
+      timeout: cdk.Duration.seconds(30),
+      environment: {
+        NOTIFY_QUEUE_URL: props.notifyQueue.queueUrl,
+        ALLOWED_ORIGIN: `https://${this.distribution.distributionDomainName}`,
+      },
+    });
+
+    // Grant SQS read permissions
+    props.notifyQueue.grantConsumeMessages(sqsPollerFn);
+
+    // API Gateway with Cognito authorizer
+    const api = new apigateway.RestApi(this, 'WeatherAlertAPI', {
+      restApiName: 'Weather Alert API',
+      description: 'Secure API for fetching weather alerts',
+      deployOptions: {
+        stageName: 'prod',
+        throttlingRateLimit: 100,
+        throttlingBurstLimit: 200,
+        // Logging disabled - requires CloudWatch Logs role setup
+        // loggingLevel: apigateway.MethodLoggingLevel.INFO,
+        // dataTraceEnabled: true,
+        metricsEnabled: true,
+      },
+      defaultCorsPreflightOptions: {
+        // Only the web UI's own origin may call the API from a browser
+        allowOrigins: [`https://${this.distribution.distributionDomainName}`],
+        allowMethods: ['GET', 'OPTIONS'],
+        allowHeaders: [
+          'Content-Type',
+          'X-Amz-Date',
+          'Authorization',
+          'X-Api-Key',
+          'X-Amz-Security-Token',
+        ],
+      },
+    });
+
+    // Cognito authorizer
+    const authorizer = new apigateway.CognitoUserPoolsAuthorizer(this, 'CognitoAuthorizer', {
+      cognitoUserPools: [this.userPool],
+      authorizerName: 'WeatherAlertCognitoAuthorizer',
+    });
+
+    // API endpoint: GET /messages
+    const messages = api.root.addResource('messages');
+    messages.addMethod(
+      'GET',
+      new apigateway.LambdaIntegration(sqsPollerFn),
+      {
+        authorizer,
+        authorizationType: apigateway.AuthorizationType.COGNITO,
+      }
+    );
 
     // ============================================
     // Deploy Web UI to S3
@@ -319,6 +322,10 @@ export class WeatherAlertWebHostingStack extends cdk.Stack {
         {
           id: 'AwsSolutions-COG3',
           reason: 'Sample project: Advanced Security Mode requires Cognito Plus plan. Production deployments should enable for adaptive authentication.',
+        },
+        {
+          id: 'AwsSolutions-COG8',
+          reason: 'Sample project: the Cognito Plus feature plan carries a per-MAU charge. Production deployments should select the Plus plan for threat protection and compromised-credential detection.',
         },
       ]
     );

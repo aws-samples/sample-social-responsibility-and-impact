@@ -2,19 +2,23 @@
 
 This system is designed to be **industry-agnostic** and can be adapted to any scenario where weather conditions trigger personalized notifications. Below are detailed examples across multiple industries.
 
+> **Responsible AI and data protection.** This sample generates health and safety advice with a foundation model and handles health-related personal data. Generated messages are general information, not medical advice, and need clinician or program-owner review before real recipients are messaged. Adopters own compliance with data-protection law and SMS consent. Read [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md) before deploying with real data.
+
+The maternal-health and public-safety examples below are high-consequence uses. Sample prompts and outputs are illustrations of format, not approved clinical or emergency content. Public-safety instructions must come from the responsible authority; the model may personalize or translate but should not originate them.
+
 ---
 
 ## 🏥 Maternal Health (Included Implementation)
 
-**Status**: ✅ **Fully Implemented** - Working example with 240K+ profiles
+**Status**: ✅ **Reference implementation** - See [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md) before use with real recipients
 
 ### Scenario
 Pregnant and postpartum mothers in Kenya receive personalized health advice when extreme weather conditions (heat, cold, storms) could affect their health or their baby's health.
 
 ### Business Value
 - Protects vulnerable populations from weather-related health risks
-- Reduces maternal and infant mortality
-- Provides actionable health guidance
+- Intended to help reduce weather-related health risks for mothers and infants
+- Provides actionable health guidance reviewed by program clinicians
 - Scales to reach underserved communities
 
 ### Data Schema

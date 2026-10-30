@@ -4,6 +4,15 @@ import boto3
 
 sqs = boto3.client('sqs')
 NOTIFY_QUEUE_URL = os.environ['NOTIFY_QUEUE_URL']
+# Browser origin allowed to call this API (the CloudFront distribution). Set by CDK.
+ALLOWED_ORIGIN = os.environ.get('ALLOWED_ORIGIN', '')
+
+def cors_headers():
+    return {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
+        'Vary': 'Origin',
+    }
 
 def lambda_handler(event, context):
     """
@@ -30,6 +39,8 @@ def lambda_handler(event, context):
                     source_lat = body.get('latitude', 0)
                     source_lon = body.get('longitude', 0)
                     
+                    # Only the fields the dashboard renders. Health attributes (ANC/PNC status,
+                    # medical conditions) and the phone number stay out of the browser response.
                     transformed = {
                         'id': msg['MessageId'],
                         'advice': body.get('advice', ''),
@@ -39,27 +50,23 @@ def lambda_handler(event, context):
                         'latitude': source_lon,  # Swapped: use source longitude as latitude
                         'longitude': source_lat,  # Swapped: use source latitude as longitude
                         'timestamp': msg['Attributes'].get('SentTimestamp', ''),
-                        'anc_pnc': body.get('anc_pnc_value', ''),
-                        'medical_conditions': body.get('medical_conditions', '')
                     }
                     
                     messages.append(transformed)
                     
-                    # Delete message after reading (optional - comment out to keep messages)
-                    # sqs.delete_message(
-                    #     QueueUrl=NOTIFY_QUEUE_URL,
-                    #     ReceiptHandle=msg['ReceiptHandle']
-                    # )
+                    # Delete after a successful read so recipient data does not sit in the queue
+                    # for the full retention period.
+                    sqs.delete_message(
+                        QueueUrl=NOTIFY_QUEUE_URL,
+                        ReceiptHandle=msg['ReceiptHandle']
+                    )
                 except Exception as e:
-                    print(f"Error parsing message: {e}")
+                    print(f"Error parsing message {msg.get('MessageId')}: {type(e).__name__}")
                     continue
         
         return {
             'statusCode': 200,
-            'headers': {
-                'Content-Type': 'application/json',
-                'Access-Control-Allow-Origin': '*',
-            },
+            'headers': cors_headers(),
             'body': json.dumps({
                 'messages': messages,
                 'count': len(messages)
@@ -67,14 +74,11 @@ def lambda_handler(event, context):
         }
     
     except Exception as e:
-        print(f"Error polling queue: {e}")
+        print(f"Error polling queue: {type(e).__name__}")
         return {
             'statusCode': 500,
-            'headers': {
-                'Content-Type': 'application/json',
-                'Access-Control-Allow-Origin': '*',
-            },
+            'headers': cors_headers(),
             'body': json.dumps({
-                'error': str(e)
+                'error': 'Unable to fetch messages'
             })
         }

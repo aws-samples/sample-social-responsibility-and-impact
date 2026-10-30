@@ -1,132 +1,143 @@
-import React, { useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import React, { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './MapView.css';
 import { labels } from '../config/labels';
 
-// Fix for default marker icons in React-Leaflet
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: require('leaflet/dist/images/marker-icon-2x.png'),
-  iconUrl: require('leaflet/dist/images/marker-icon.png'),
-  shadowUrl: require('leaflet/dist/images/marker-shadow.png'),
-});
+// Leaflet (BSD-2-Clause) is driven directly from React refs. The react-leaflet wrapper was
+// removed because its license (Hippocratic 2.1) is not on the approved list for sample code.
+
+const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+
+// Default center (Kenya)
+const DEFAULT_CENTER = [-0.0236, 37.9062];
+const DEFAULT_ZOOM = 7;
+
+const getTempColor = (temp) => {
+  if (temp >= 35) return '#d32f2f';
+  if (temp >= 32) return '#f57c00';
+  if (temp >= 28) return '#fbc02d';
+  return '#388e3c';
+};
+
+const getTempLabel = (temp) => {
+  if (temp >= 35) return 'Extreme Heat';
+  if (temp >= 32) return 'High Heat';
+  if (temp >= 28) return 'Moderate Heat';
+  return 'Normal';
+};
+
+// Custom marker icon. The only interpolated value is a color from our own palette.
+const createCustomIcon = (color) =>
+  L.divIcon({
+    className: 'custom-marker',
+    html: `
+      <div style="
+        width: 24px;
+        height: 24px;
+        background: ${color};
+        border: 3px solid white;
+        border-radius: 50%;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+      "></div>
+    `,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+    popupAnchor: [0, -12],
+  });
+
+// Popup content is built from DOM nodes with textContent, never from an HTML string, so the
+// model-generated advice text is rendered as text and cannot inject markup.
+const buildPopup = (msg, color) => {
+  const root = document.createElement('div');
+  root.className = 'marker-popup';
+
+  const title = document.createElement('h3');
+  title.textContent = msg.facility || `Unknown ${labels.locationLabel}`;
+
+  const badge = document.createElement('div');
+  badge.className = 'temp-badge-popup';
+  badge.style.background = color;
+  badge.textContent = `${msg.temperature}°C - ${getTempLabel(msg.temperature)}`;
+
+  const advice = document.createElement('p');
+  advice.className = 'advice-text';
+  advice.textContent = msg.advice;
+
+  const coords = document.createElement('p');
+  coords.className = 'coordinates';
+  coords.textContent = `📍 ${msg.latitude.toFixed(4)}, ${msg.longitude.toFixed(4)}`;
+
+  root.append(title, badge, advice, coords);
+  return root;
+};
 
 function MapView({ messages }) {
-  const getTempColor = (temp) => {
-    if (temp >= 35) return '#d32f2f';
-    if (temp >= 32) return '#f57c00';
-    if (temp >= 28) return '#fbc02d';
-    return '#388e3c';
-  };
-
-  const getTempLabel = (temp) => {
-    if (temp >= 35) return 'Extreme Heat';
-    if (temp >= 32) return 'High Heat';
-    if (temp >= 28) return 'Moderate Heat';
-    return 'Normal';
-  };
-
-  // Create custom marker icons
-  const createCustomIcon = (color) => {
-    return L.divIcon({
-      className: 'custom-marker',
-      html: `
-        <div style="
-          width: 24px;
-          height: 24px;
-          background: ${color};
-          border: 3px solid white;
-          border-radius: 50%;
-          box-shadow: 0 2px 5px rgba(0,0,0,0.3);
-        "></div>
-      `,
-      iconSize: [24, 24],
-      iconAnchor: [12, 12],
-      popupAnchor: [0, -12],
-    });
-  };
-
-  // Component to fit bounds when markers change
-  function FitBounds({ markers }) {
-    const map = useMap();
-
-    React.useEffect(() => {
-      if (markers.length > 0) {
-        const bounds = markers.map((msg) => [msg.latitude, msg.longitude]);
-        map.fitBounds(bounds, { padding: [50, 50] });
-      }
-    }, [markers, map]);
-
-    return null;
-  }
+  const containerRef = useRef(null);
+  const mapRef = useRef(null);
+  const markerLayerRef = useRef(null);
 
   // Filter valid messages with coordinates
-  const validMessages = useMemo(() => {
-    return messages.filter((msg) => msg.latitude && msg.longitude);
-  }, [messages]);
+  const validMessages = useMemo(
+    () => messages.filter((msg) => msg.latitude && msg.longitude),
+    [messages]
+  );
 
-  // Default center (Kenya)
-  const defaultCenter = [-0.0236, 37.9062];
-  const defaultZoom = 7;
+  // Create the map once, on mount
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return undefined;
 
-  if (validMessages.length === 0) {
-    return (
-      <div className="map-view">
+    const map = L.map(containerRef.current, {
+      center: DEFAULT_CENTER,
+      zoom: DEFAULT_ZOOM,
+      scrollWheelZoom: true,
+    });
+    L.tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION }).addTo(map);
+    markerLayerRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      markerLayerRef.current = null;
+    };
+  }, []);
+
+  // Sync markers whenever the data changes
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = markerLayerRef.current;
+    if (!map || !layer) return;
+
+    layer.clearLayers();
+    validMessages.forEach((msg) => {
+      const color = getTempColor(msg.temperature);
+      L.marker([msg.latitude, msg.longitude], { icon: createCustomIcon(color) })
+        .bindPopup(buildPopup(msg, color), { maxWidth: 350, maxHeight: 400 })
+        .addTo(layer);
+    });
+
+    if (validMessages.length > 0) {
+      map.fitBounds(
+        validMessages.map((msg) => [msg.latitude, msg.longitude]),
+        { padding: [50, 50] }
+      );
+    }
+  }, [validMessages]);
+
+  return (
+    <div className="map-view">
+      <div ref={containerRef} className="map-container" />
+
+      {validMessages.length === 0 && (
         <div className="map-error">
           <h3>🗺️ Map View</h3>
           {/* nosemgrep: jsx-not-internationalized */}
           <p>No locations to display on the map.</p>
         </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="map-view">
-      <MapContainer
-        center={defaultCenter}
-        zoom={defaultZoom}
-        className="map-container"
-        scrollWheelZoom={true}
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-
-        <FitBounds markers={validMessages} />
-
-        {validMessages.map((msg) => {
-          const color = getTempColor(msg.temperature);
-          const icon = createCustomIcon(color);
-
-          return (
-            <Marker
-              key={msg.id}
-              position={[msg.latitude, msg.longitude]}
-              icon={icon}
-            >
-              <Popup maxWidth={350} maxHeight={400}>
-                <div className="marker-popup">
-                  <h3>{msg.facility || `Unknown ${labels.locationLabel}`}</h3>
-                  <div
-                    className="temp-badge-popup"
-                    style={{ background: color }}
-                  >
-                    {msg.temperature}°C - {getTempLabel(msg.temperature)}
-                  </div>
-                  <p className="advice-text">{msg.advice}</p>
-                  <p className="coordinates">
-                    📍 {msg.latitude.toFixed(4)}, {msg.longitude.toFixed(4)}
-                  </p>
-                </div>
-              </Popup>
-            </Marker>
-          );
-        })}
-      </MapContainer>
+      )}
 
       {/* nosemgrep: jsx-not-internationalized */}
       <div className="map-legend">

@@ -10,60 +10,38 @@ This project uses GitHub CodeQL and Dependabot to continuously scan for security
 
 ### Recent Security Updates
 
+#### October 2026 - Full security re-scan and remediation
+
+**Scope**: AWS internal Content Security Review scan plus gitleaks, detect-secrets, semgrep, bandit,
+pip-audit, npm audit, trivy, checkov, and a manual code review of all first-party code.
+**Status**: Remediation in progress on this branch.
+**History rewrite (2026-10-30)**: the repository history was rewritten to remove committed deployment artifacts and a non-synthetic example data row. Commit hashes before this date have changed. If you cloned or forked the repository before 2026-10-30, delete your copy and clone again.
+
+**Changes**:
+- Removed deployment artifacts that had been committed with environment identifiers (`web-ui/.env`,
+  `cdk/outputs.json`, CDK invoke responses). The React build regenerates `.env` from stack outputs.
+- Third-party API credentials are now read from Secrets Manager at runtime by each Lambda function.
+  Secret values no longer pass through CloudFormation or Lambda environment variables, and API keys
+  travel in request headers rather than URLs. See `docs/adr/0001-runtime-secret-retrieval.md`.
+- Removed all vendored Python libraries from the Lambda folders. Dependencies are installed by the
+  CDK `PythonFunction` bundler from exact-pinned `requirements.txt` files.
+  See `docs/adr/0002-python-dependency-bundling.md`.
+- Bumped `aws-cdk-lib` to 2.275.0 (fixes CVE-2026-11417 and CVE-2026-13760 in NodejsFunction
+  bundling), regenerated the `web-ui` lockfile with `fast-xml-parser` pinned to 5.11.2, and pinned
+  all direct dependencies and overrides to exact versions.
+- Replaced the fixed temporary admin password in the guides with a generated value.
+
 #### February 2026 - fast-xml-parser DoS Vulnerability Fixed
 
-**Issue**: CVE-2024-XXXXX - RangeError DoS Numeric Entities Bug in fast-xml-parser  
+**Issue**: RangeError DoS Numeric Entities Bug in fast-xml-parser  
 **Affected**: `web-ui` dependencies (transitive dependency via AWS Amplify)  
-**Status**: ✅ **RESOLVED**  
-**Fix**: Updated to fast-xml-parser v5.3.4+ via npm audit fix  
-**Action Taken**:
-- Updated aws-amplify to v6.16.2
-- Updated @aws-amplify/ui-react to v6.14.0
-- Added override for fast-xml-parser: "^5.3.4" to prevent regression
-- Verified 0 vulnerabilities with npm audit
+**Status**: Superseded by the October 2026 update, which pins `fast-xml-parser` to 5.11.2.
 
-### Known False Positives
+### Known Scanner Noise
 
-#### MD5/SHA512 Usage in requests Library
-
-**Alert**: "Use of a broken or weak cryptographic hashing algorithm on sensitive data"  
-**Location**: `lambda/*/requests/auth.py` (lines 148, 156, 164, 172)  
-**Status**: ✅ **Not a vulnerability** - False positive
-
-**Why this is safe:**
-
-1. **We don't use HTTP Digest Authentication**
-   - The flagged code is in the `HTTPDigestAuth` class
-   - Our application uses modern authentication methods:
-     - Tomorrow.io API: API key in URL query parameter
-     - Africa's Talking API: API key in HTTP header
-   - The vulnerable code path is never executed
-
-2. **MD5/SHA512 required by RFC 2617**
-   - HTTP Digest Authentication standard mandates these algorithms
-   - This is not a flaw in the requests library
-   - All HTTP clients (curl, wget, browsers) have the same code
-
-3. **Not exploitable in our context**
-   - MD5/SHA512 used for challenge-response, not password storage
-   - All connections use TLS 1.2+ encryption (enforced in our code)
-   - Authentication headers are encrypted in transit
-   - No user passwords are ever hashed
-
-4. **Industry standard library**
-   - `requests` is maintained by the Python Software Foundation
-   - Used by millions of applications worldwide
-   - Latest version (2.32.5) is what we're using
-
-**Mitigation in place:**
-- ✅ TLS 1.2+ enforced for all HTTPS connections (see `TLSAdapter` in Lambda code)
-- ✅ No use of HTTP Digest Authentication in our application
-- ✅ All API authentication uses modern methods (Bearer tokens, API keys)
-- ✅ CodeQL configured to exclude third-party library code from scans
-
-**References:**
-- [RFC 2617 - HTTP Authentication](https://www.ietf.org/rfc/rfc2617.txt)
-- [requests library security](https://github.com/psf/requests/security)
+The `web-ui` development toolchain (`react-scripts` 5 and its webpack 5 chain) reports advisories
+in build-time-only packages. These do not ship to the browser bundle or to AWS. Production
+dependencies of `web-ui` and `cdk` are audited separately with `npm audit --omit=dev`.
 
 ## Security Best Practices Implemented
 
@@ -74,17 +52,19 @@ This project uses GitHub CodeQL and Dependabot to continuously scan for security
 
 ### 2. Secrets Management
 - API keys stored in AWS Secrets Manager (not in code)
-- Environment variables injected by CDK at deployment
+- Lambda functions receive only the secret name and read the value at runtime with their execution role
+- API keys are sent in request headers, never in URLs, and error logs carry only the exception class and HTTP status
 - No credentials committed to repository
 
 ### 3. Data Protection
-- Phone numbers masked in logs (show only first 4 digits)
-- No API keys logged
-- No PII (coordinates, UUIDs) in CloudWatch Logs
-- Message content not logged
+- Phone numbers, recipient identifiers, health attributes, and message content are never written to CloudWatch Logs; error paths log the exception class and SQS message id only
+- No API keys logged; keys travel in request headers, not URLs
+- The dashboard API returns only the fields the UI renders; health attributes stay server-side
+- Dashboard messages are deleted from the queue after they are read
 
 ### 4. Dependency Management
-- All dependencies pinned to latest secure versions
+- All dependencies pinned to exact versions in `requirements.txt`, `package.json`, and lockfiles
+- Python dependencies installed at synth time by the CDK bundler, nothing vendored in the repository
 - Dependabot enabled for automated security updates
 - Regular security audits of npm and pip packages
 

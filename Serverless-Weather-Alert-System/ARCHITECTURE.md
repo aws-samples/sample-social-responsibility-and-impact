@@ -207,7 +207,7 @@ External APIs:
 
 ### 3. Location Deduplication
 - **Why**: Avoid redundant API calls for nearby mothers
-- **Benefit**: Reduces Tomorrow.io API usage by ~80%
+- **Benefit**: Reduces weather API usage to one call per unique location (in the reference deployment, roughly 1,300 calls for about 240,000 profiles)
 
 ### 4. One Alert Per Day
 - **Why**: Prevent alert fatigue

@@ -16,6 +16,7 @@ This deployment follows AWS Well-Architected Framework principles:
 - AWS CLI v2 configured
 - Node.js 18+ and npm
 - Python 3.14+
+- Docker or Finch (CDK bundles Python dependencies in a Lambda build container at synth time; with Finch, run CDK with `CDK_DOCKER=finch`)
 - Git
 
 ### API Keys
@@ -37,7 +38,7 @@ This system can be deployed to **any AWS region** that supports the required ser
 - Service availability
 
 **Recommended regions**:
-- `us-east-1` (N. Virginia) - Most services, lowest cost
+- `us-east-1` (N. Virginia) - Broadest service availability. Check the AWS Regional Services List and the pricing pages for your services
 - `us-west-2` (Oregon) - West coast US
 - `eu-west-1` (Ireland) - Europe
 - `ap-southeast-1` (Singapore) - Asia Pacific
@@ -177,18 +178,21 @@ USER_POOL_ID=$(aws cloudformation describe-stacks \
   --output text \
   --region $AWS_REGION)
 
+# Generate a one-time temporary password that meets the pool policy (12+ chars, upper, lower, digit, symbol)
+TEMP_PASSWORD="Tmp-$(openssl rand -base64 12 | tr -d '/+=')9!"
+
 # Create admin user
 aws cognito-idp admin-create-user \
   --user-pool-id $USER_POOL_ID \
   --username admin \
   --user-attributes Name=email,Value=admin@example.com Name=email_verified,Value=true \
-  --temporary-password "TempPass123!" \
+  --temporary-password "$TEMP_PASSWORD" \
   --message-action SUPPRESS \
   --region $AWS_REGION
 
 echo "✅ Admin user created: admin"
 echo "   Email: admin@example.com"
-echo "   Temporary password: TempPass123!"
+echo "   Temporary password: $TEMP_PASSWORD"
 echo "   You'll be prompted to change it on first login"
 ```
 
@@ -197,8 +201,10 @@ echo "   You'll be prompted to change it on first login"
 ### Prepare Your Data
 
 1. Create a CSV or Excel file with your recipient data
-2. See `scripts/sample-data-template.csv` for the required format
+2. See `scripts/sample-data-template.csv` for the required format. That file is synthetic; use synthetic data with this sample
 3. Required fields: `contact_uuid`, `latitude`, `longitude`, `phone_number`
+
+> Recipient records are health-related personal data (pregnancy status, medical conditions, phone numbers, locations). Before loading real records, confirm consent, retention, and the regulations that apply to you (for example Kenya's Data Protection Act, GDPR, or HIPAA). See [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md).
 
 ### Upload to S3 and Load
 
@@ -273,7 +279,7 @@ echo "🌐 Web UI: $WEBSITE_URL"
 1. Navigate to the CloudFront URL
 2. Sign in with:
    - Username: `admin`
-   - Password: `TempPass123!`
+   - Password: the temporary password printed in Step 9 (the `TEMP_PASSWORD` value)
 3. You'll be prompted to set a new password
 4. After login, you'll see the dashboard
 
@@ -341,13 +347,15 @@ echo "✅ Check your email and confirm the subscription"
 
 ## Production Configuration
 
+> **Responsible AI and data protection.** This sample generates health and safety advice with a foundation model and handles health-related personal data. Generated messages are general information, not medical advice, and need clinician or program-owner review before real recipients are messaged. Adopters own compliance with data-protection law and SMS consent. Read [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md) before deploying with real data.
+
+Complete the checklist at the end of that document before enabling delivery to real recipients.
+
 ### 1. Disable Demo Mode
 
-```bash
-# Edit lambda/weather-fetch/index.py
-# Change: DEMO_MODE = False
+Demo mode is controlled by the `DEMO_MODE` environment variable at deploy time and is off unless you set it. If you deployed with `DEMO_MODE=true` for testing, redeploy without it:
 
-# Redeploy
+```bash
 cd cdk
 cdk deploy WeatherAlertComputeStack
 ```
@@ -423,7 +431,7 @@ aws cloudformation list-exports --region $AWS_REGION | grep WeatherAlertBedrockK
 
 ## Cost Estimate
 
-Costs vary by region and usage. Example for 1,000 recipients with daily checks:
+Illustrative estimate by the project authors, not a measured bill. Assumptions: us-east-1, 1,000 recipients, one scheduled check per day, Claude 3 Sonnet on Amazon Bedrock, public pricing as of October 2026. Build your own estimate with the AWS Pricing Calculator; actual costs vary with region, volumes, and model choice.
 
 | Service | Monthly Cost |
 |---------|--------------|

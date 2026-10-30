@@ -1,14 +1,18 @@
 import os
-import requests
 import json
 import ssl
+import boto3
+import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.ssl_ import create_urllib3_context
 
 # ENVIRONMENT VARIABLES (set by CDK)
-AT_API_KEY = os.environ.get('AT_API_KEY', '')
-AT_USERNAME = os.environ.get('AT_USERNAME', '')
+# SMS_SECRET_NAME points at a Secrets Manager secret with JSON {"apiKey": "...", "username": "..."}.
+# Credentials are read at runtime with the execution role; they are never stored in env vars.
+SMS_SECRET_NAME = os.environ.get('SMS_SECRET_NAME', '')
 AT_SENDER_ID = os.environ.get('AT_SENDER_ID', 'WeatherAlert')
+
+secretsmanager = boto3.client('secretsmanager')
 
 # Create a custom SSL context that enforces TLS 1.2+
 class TLSAdapter(HTTPAdapter):
@@ -22,25 +26,39 @@ class TLSAdapter(HTTPAdapter):
 session = requests.Session()
 session.mount('https://', TLSAdapter())
 
+_credentials = None
+
+def get_credentials():
+    """Read Africa's Talking credentials from Secrets Manager once per container and cache them."""
+    global _credentials
+    if _credentials is None:
+        if not SMS_SECRET_NAME:
+            raise RuntimeError("SMS_SECRET_NAME is not configured")
+        secret = secretsmanager.get_secret_value(SecretId=SMS_SECRET_NAME)
+        creds = json.loads(secret['SecretString'])
+        if not creds.get('apiKey') or not creds.get('username'):
+            raise RuntimeError("SMS secret must contain apiKey and username")
+        _credentials = creds
+    return _credentials
+
 def send_sms(phone, message):
     """Send SMS via Africa's Talking API."""
     url = "https://api.africastalking.com/version1/messaging"
-    headers = {
-        "apiKey": AT_API_KEY,
-        "Content-Type": "application/x-www-form-urlencoded"
-    }
-    payload = {
-        "username": AT_USERNAME,
-        "to": phone,
-        "message": message,
-        "from": AT_SENDER_ID
-    }
     print(f"Attempting to send SMS. Message length: {len(message)} chars")
-    print(f"AT_API_KEY: {'SET' if AT_API_KEY else 'NOT SET'}")
-    print(f"AT_USERNAME: {'SET' if AT_USERNAME else 'NOT SET'}")
     print(f"AT_SENDER_ID: {AT_SENDER_ID}")
-    
+
     try:
+        creds = get_credentials()
+        headers = {
+            "apiKey": creds['apiKey'],
+            "Content-Type": "application/x-www-form-urlencoded"
+        }
+        payload = {
+            "username": creds['username'],
+            "to": phone,
+            "message": message,
+            "from": AT_SENDER_ID
+        }
         # Timeout set to 30 seconds to prevent Lambda from hanging if API is unresponsive
         response = session.post(url, data=payload, headers=headers, timeout=30)
         response.raise_for_status()
@@ -51,8 +69,11 @@ def send_sms(phone, message):
         print(f"Africa's Talking Response Status: {status}")
         return json_resp
     except Exception as e:
-        print(f"Exception sending SMS via Africa's Talking: {e}")
-        return {"error": str(e)}
+        # Log the exception class and HTTP status only; never the payload or headers.
+        http_status = getattr(getattr(e, 'response', None), 'status_code', None)
+        error = f"{type(e).__name__} status={http_status}"
+        print(f"Exception sending SMS via Africa's Talking: {error}")
+        return {"error": error}
 
 def lambda_handler(event, context):
     """
@@ -67,7 +88,9 @@ def lambda_handler(event, context):
             advice = msg.get('advice')
             
             if not phone or not advice:
-                print(f"Missing phone or advice in message: {msg}")
+                missing = [k for k in ('phone_number', 'advice') if not msg.get(k)]
+                # Log only which field is missing and the SQS message id; the body holds PII
+                print(f"[SendAdviceSMSFn] Skipping message {record.get('messageId')}: missing {missing}")
                 continue
             
             print(f"[SendAdviceSMSFn] Sending SMS notification")
@@ -80,7 +103,7 @@ def lambda_handler(event, context):
                 print(f"[SendAdviceSMSFn] Failed to send SMS notification: {result['error']}")
                 
         except Exception as e:
-            print(f"[SendAdviceSMSFn] Error processing record: {e}")
+            print(f"[SendAdviceSMSFn] Error processing record: {type(e).__name__}")
             continue
     
     return {

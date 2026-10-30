@@ -9,6 +9,7 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import { SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
+import { PythonFunction } from '@aws-cdk/aws-lambda-python-alpha';
 import { Construct } from 'constructs';
 import { NagSuppressions } from 'cdk-nag';
 
@@ -30,19 +31,25 @@ export class WeatherAlertComputeStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: ComputeStackProps) {
     super(scope, id, props);
 
-    // Secrets for API keys
+    // ============================================
+    // Secrets for third-party API credentials
+    // The functions receive only the secret NAME through their environment and read the
+    // value at runtime with their execution role. The secret value never enters the
+    // CloudFormation template, the function configuration, or CloudWatch Logs.
+    // ============================================
     const tomorrowIoSecret = secretsmanager.Secret.fromSecretNameV2(
       this,
       'TomorrowIoSecret',
       'weather-alert-system/api-key'
     );
 
-    // Commented out - Africa's Talking is optional
-    // const africasTalkingSecret = secretsmanager.Secret.fromSecretNameV2(
-    //   this,
-    //   'AfricasTalkingSecret',
-    //   'weather-alert-system/sms-credentials'
-    // );
+    // Optional: Africa's Talking SMS credentials, JSON {"apiKey": "...", "username": "..."}.
+    // The secret only needs to exist before the SMS event source below is enabled.
+    const africasTalkingSecret = secretsmanager.Secret.fromSecretNameV2(
+      this,
+      'AfricasTalkingSecret',
+      'weather-alert-system/sms-credentials'
+    );
 
     // Common Lambda configuration
     const commonLambdaProps = {
@@ -89,19 +96,25 @@ export class WeatherAlertComputeStack extends cdk.Stack {
     dailyRule.addTarget(new targets.LambdaFunction(this.profilesToLocationsFn));
 
     // 2. WeatherFetchFn - Fetches weather from Tomorrow.io
-    this.weatherFetchFn = new lambda.Function(this, 'WeatherFetchFn', {
+    // PythonFunction installs requirements.txt inside a Lambda-compatible build container at
+    // synth time (Docker or Finch required), so no third-party code is vendored in the repo.
+    this.weatherFetchFn = new PythonFunction(this, 'WeatherFetchFn', {
       ...commonLambdaProps,
       functionName: 'WeatherAlert-WeatherFetch',
       description: 'Fetches weather forecasts from Tomorrow.io API',
-      code: lambda.Code.fromAsset('../lambda/weather-fetch'),
-      handler: 'index.lambda_handler',
+      entry: '../lambda/weather-fetch',
+      index: 'index.py',
+      handler: 'lambda_handler',
       timeout: cdk.Duration.seconds(300),
       reservedConcurrentExecutions: 1, // Rate limit API calls (Tomorrow.io free tier: 500/day)
       environment: {
         ...commonLambdaProps.environment,
         WEATHER_RESULT_QUEUE_URL: props.weatherResultQueue.queueUrl,
         TEMP_THRESHOLD_C: '32',
-        TOMORROW_IO_API_KEY: tomorrowIoSecret.secretValue.unsafeUnwrap(),
+        // 'true' forwards every location regardless of temperature (for end-to-end testing).
+        // Deploy with DEMO_MODE=true in the shell to enable; production default is 'false'.
+        DEMO_MODE: process.env.DEMO_MODE ?? 'false',
+        TOMORROW_IO_SECRET_NAME: tomorrowIoSecret.secretName,
       },
     });
 
@@ -134,6 +147,9 @@ export class WeatherAlertComputeStack extends cdk.Stack {
         BEDROCK_KNOWLEDGE_BASE_ID: cdk.Fn.importValue('WeatherAlertBedrockKBId'),
         BEDROCK_MODEL_ID: 'anthropic.claude-3-sonnet-20240229-v1:0',
         BEDROCK_SYSTEM_PROMPT: 'You are a maternal health advisor providing supportive, actionable health advice to pregnant and postpartum mothers based on weather forecasts.',
+        // Set both to apply an Amazon Bedrock Guardrail to every generation call (see RESPONSIBLE_AI.md).
+        BEDROCK_GUARDRAIL_ID: process.env.BEDROCK_GUARDRAIL_ID ?? '',
+        BEDROCK_GUARDRAIL_VERSION: process.env.BEDROCK_GUARDRAIL_VERSION ?? '',
       },
     });
 
@@ -154,9 +170,19 @@ export class WeatherAlertComputeStack extends cdk.Stack {
     this.adviceFn.addToRolePolicy(
       new iam.PolicyStatement({
         effect: iam.Effect.ALLOW,
+        actions: ['bedrock:ApplyGuardrail'],
+        resources: [
+          `arn:aws:bedrock:${this.region}:${this.account}:guardrail/*`,
+        ],
+      })
+    );
+
+    this.adviceFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
         actions: ['bedrock:Retrieve'],
         resources: [
-          `arn:aws:bedrock:${this.region}:${this.account}:knowledge-base/*`,
+          `arn:aws:bedrock:${this.region}:${this.account}:knowledge-base/${cdk.Fn.importValue('WeatherAlertBedrockKBId')}`,
         ],
       })
     );
@@ -173,22 +199,23 @@ export class WeatherAlertComputeStack extends cdk.Stack {
     );
 
     // 4. SendAdviceSMSFn - Sends SMS via Africa's Talking (optional)
-    // Commented out for initial deployment - create Africa's Talking secret first
-    this.sendAdviceSMSFn = new lambda.Function(this, 'SendAdviceSMSFn', {
+    // Deployed without an event source. Create the sms-credentials secret, then enable the
+    // SQS trigger below to start sending.
+    this.sendAdviceSMSFn = new PythonFunction(this, 'SendAdviceSMSFn', {
       ...commonLambdaProps,
       functionName: 'WeatherAlert-SendSMS',
       description: 'Sends SMS notifications via Africas Talking',
-      code: lambda.Code.fromAsset('../lambda/send-sms'),
-      handler: 'index.lambda_handler',
+      entry: '../lambda/send-sms',
+      index: 'index.py',
+      handler: 'lambda_handler',
       environment: {
         ...commonLambdaProps.environment,
-        AT_API_KEY: 'NOT_CONFIGURED',
-        AT_USERNAME: 'NOT_CONFIGURED',
+        SMS_SECRET_NAME: africasTalkingSecret.secretName,
         AT_SENDER_ID: 'WeatherAlert',
       },
     });
 
-    // africasTalkingSecret.grantRead(this.sendAdviceSMSFn);
+    africasTalkingSecret.grantRead(this.sendAdviceSMSFn);
 
     // Optional: Add SQS trigger from NotifyQueue or AdviceRequest
     // Uncomment when ready to send actual SMS
@@ -263,13 +290,15 @@ export class WeatherAlertComputeStack extends cdk.Stack {
         [
           {
             id: 'AwsSolutions-IAM5',
-            reason: 'Sample project: Wildcard permissions required for CloudWatch Logs (log stream creation), DynamoDB queries, and Bedrock Knowledge Base access. Production should scope to specific resources.',
+            reason: 'Sample project: Wildcard permissions required for CloudWatch Logs (log stream creation), DynamoDB queries, Bedrock Knowledge Base access, and the Secrets Manager random-suffix ARN that fromSecretNameV2 grants. Production should scope to specific resources.',
             appliesTo: [
               'Resource::*',
               'Action::logs:CreateLogStream',
               'Action::logs:PutLogEvents',
-              `Resource::arn:aws:bedrock:${this.region}:${this.account}:knowledge-base/*`,
+              `Resource::arn:aws:bedrock:${this.region}:${this.account}:guardrail/*`,
               'Resource::<MumBaseTableF15CC75C.Arn>/index/*',
+              `Resource::arn:<AWS::Partition>:secretsmanager:${this.region}:${this.account}:secret:weather-alert-system/api-key-??????`,
+              `Resource::arn:<AWS::Partition>:secretsmanager:${this.region}:${this.account}:secret:weather-alert-system/sms-credentials-??????`,
             ],
           },
         ]

@@ -59,8 +59,8 @@ const monitoringStack = new WeatherAlertMonitoringStack(app, 'WeatherAlertMonito
 });
 
 // Add dependencies
-computeStack.addDependency(dataStack);
-webHostingStack.addDependency(dataStack);
-monitoringStack.addDependency(computeStack);
+computeStack.addStackDependency(dataStack);
+webHostingStack.addStackDependency(dataStack);
+monitoringStack.addStackDependency(computeStack);
 
 app.synth();

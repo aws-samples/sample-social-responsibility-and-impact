@@ -1,2 +1,1 @@
-boto3>=1.42.35
-urllib3>=2.6.3
+# No external dependencies - uses boto3 (included in the Lambda runtime)

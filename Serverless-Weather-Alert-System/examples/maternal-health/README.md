@@ -1,6 +1,10 @@
 # Maternal Health Use Case
 
-This is the **reference implementation** included with the Serverless Weather Alert System. It demonstrates a real-world deployment protecting 240,000+ pregnant and postpartum mothers in Kenya.
+This is the **reference implementation** included with the Serverless Weather Alert System. It is modeled on a deployment pattern used with a maternal-health program in Kenya.
+
+Scale, cost, and performance figures on this page describe that reference deployment as of early 2026. They are illustrative, not guarantees, and will differ for other deployments.
+
+> **Responsible AI and data protection.** This sample generates health and safety advice with a foundation model and handles health-related personal data. Generated messages are general information, not medical advice, and need clinician or program-owner review before real recipients are messaged. Adopters own compliance with data-protection law and SMS consent. Read [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md) before deploying with real data.
 
 ---
 
@@ -11,8 +15,8 @@ Pregnant and postpartum mothers receive personalized health advice when extreme 
 
 ### Business Value
 - Protects vulnerable populations from weather-related health risks
-- Reduces maternal and infant mortality
-- Provides actionable, AI-generated health guidance
+- Intended to help reduce weather-related health risks for mothers and infants
+- Provides actionable, AI-generated health guidance that program clinicians review
 - Scales to reach underserved communities
 - Currently deployed in production in Kenya
 
@@ -20,7 +24,7 @@ Pregnant and postpartum mothers receive personalized health advice when extreme 
 - **240,000+** maternal profiles
 - **~1,300** unique health facility locations
 - **Daily** weather monitoring
-- **$47/month** operational cost
+- **About $47/month** operational cost in the reference deployment (early 2026; illustrative)
 
 ---
 
@@ -293,11 +297,11 @@ REACT_APP_ADVICE_LABEL="Health Advisory"
 
 - **Profiles Scanned**: 240,000+ daily
 - **Unique Locations**: ~1,300 (after deduplication)
-- **API Calls Saved**: 80% reduction via deduplication
+- **API Calls Saved**: one weather call per unique location instead of one per profile
 - **Processing Time**: 2-3 hours for full scan
 - **Message Generation**: ~1,300 personalized messages/day
-- **Cost**: ~$47/month
-- **Uptime**: 99.9%
+- **Cost**: about $47/month in the reference deployment (early 2026; illustrative, varies by region and volume)
+- **Availability**: built on managed serverless services; refer to the AWS service SLAs
 
 ### CloudWatch Metrics
 
@@ -375,7 +379,8 @@ Create `test-profile.json`:
 Load and trigger:
 ```bash
 # Load test data
-python load-sample-data.py test-bucket test-profile.json MumBaseTable
+# DATA_BUCKET is the data bucket name from the WeatherAlertDataStack outputs (see scripts/README.md)
+python load-sample-data.py $DATA_BUCKET test-profile.json MumBaseTable
 
 # Trigger workflow
 aws lambda invoke \
