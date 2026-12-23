@@ -10,6 +10,27 @@ This project uses GitHub CodeQL and Dependabot to continuously scan for security
 
 ### Recent Security Updates
 
+#### December 2026 - Dependency refresh
+
+**Scope**: gitleaks, detect-secrets, semgrep, bandit, pip-audit, npm audit, trivy, and cdk-nag re-run
+on this branch.
+**Result**: no findings in first-party code, secrets, or Python dependencies. npm advisories published
+since the October scan were cleared.
+
+**Changes**:
+- Bumped `aws-cdk-lib` and `@aws-cdk/aws-lambda-python-alpha` from 2.275.0 to 2.279.0 and regenerated
+  the `cdk` lockfile. `npm audit` reports zero advisories for `cdk`.
+- Kept the Lambda functions on Python 3.14, the runtime this sample was published and tested on.
+  `aws-cdk-lib` 2.279.0 also defines Python 3.15, so the cdk-nag latest-runtime rule
+  (AwsSolutions-L1) is suppressed with that reason.
+- `web-ui`: raised the `fast-xml-parser` override to 5.12.1 and the `websocket-driver` override to
+  0.8.3, added an `underscore` override at 1.13.9, and refreshed the lockfile (`uuid` 11.1.1).
+  `npm audit --omit=dev` reports zero advisories for `web-ui`.
+- Removed a cdk-nag suppression for S3 access logging that was no longer needed: all three buckets
+  pass the rule on their own.
+- Added required MFA and CloudFront geo restriction to the production recommendations in `README.md`.
+- Labeled the reference-deployment figures in `README.md` and `ARCHITECTURE.md` as illustrative.
+
 #### October 2026 - Full security re-scan and remediation
 
 **Scope**: AWS internal Content Security Review scan plus gitleaks, detect-secrets, semgrep, bandit,
@@ -35,7 +56,7 @@ pip-audit, npm audit, trivy, checkov, and a manual code review of all first-part
 
 **Issue**: RangeError DoS Numeric Entities Bug in fast-xml-parser  
 **Affected**: `web-ui` dependencies (transitive dependency via AWS Amplify)  
-**Status**: Superseded by the October 2026 update, which pins `fast-xml-parser` to 5.11.2.
+**Status**: Superseded by the later updates above; `fast-xml-parser` is now pinned to 5.12.1.
 
 ### Known Scanner Noise
 

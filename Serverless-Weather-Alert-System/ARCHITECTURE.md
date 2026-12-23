@@ -207,7 +207,7 @@ External APIs:
 
 ### 3. Location Deduplication
 - **Why**: Avoid redundant API calls for nearby mothers
-- **Benefit**: Reduces weather API usage to one call per unique location (in the reference deployment, roughly 1,300 calls for about 240,000 profiles)
+- **Benefit**: Reduces weather API usage to one call per unique location (in the reference deployment, roughly 1,300 calls for about 240,000 profiles; illustrative figures, not guarantees)
 
 ### 4. One Alert Per Day
 - **Why**: Prevent alert fatigue

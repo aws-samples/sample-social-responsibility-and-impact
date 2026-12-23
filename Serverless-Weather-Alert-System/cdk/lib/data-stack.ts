@@ -4,7 +4,6 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import { Construct } from 'constructs';
-import { NagSuppressions } from 'cdk-nag';
 
 export class WeatherAlertDataStack extends cdk.Stack {
   public readonly mumTable: dynamodb.Table;
@@ -89,17 +88,6 @@ export class WeatherAlertDataStack extends cdk.Stack {
       ],
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
-
-    // CDK Nag Suppression: the access-logs bucket is the log destination and does not log to itself
-    NagSuppressions.addResourceSuppressions(
-      this.accessLogsBucket,
-      [
-        {
-          id: 'AwsSolutions-S1',
-          reason: 'This bucket receives the S3 server access logs for the other buckets; logging it to itself would recurse.',
-        },
-      ]
-    );
 
     // Dead Letter Queue for LocationFetch
     this.locationFetchDLQ = new sqs.Queue(this, 'LocationFetchDLQ', {

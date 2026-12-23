@@ -45,7 +45,7 @@ NotifyQueue SQS → API Gateway (Cognito) → CloudFront Web UI
 
 ### Key Design Patterns
 
-- **Location Deduplication**: One weather API call per unique location instead of one per recipient. In the Kenya reference deployment, roughly 1,300 unique facility locations covered about 240,000 profiles
+- **Location Deduplication**: One weather API call per unique location instead of one per recipient. In the Kenya reference deployment, roughly 1,300 unique facility locations covered about 240,000 profiles. These figures are illustrative, not guarantees, and will differ for other deployments (see `examples/maternal-health/README.md`)
 - **Rate Limiting**: Concurrency controls and sleep intervals respect API quotas
 - **One Alert Per Day**: Prevents notification fatigue
 - **Resume Capability**: Data loader can resume from interruption
@@ -243,7 +243,9 @@ EOF
 **Recommended enhancements for production:**
 
 - **Cognito Advanced Security**: Enable Advanced Security Mode (requires Cognito Plus plan) for adaptive authentication and compromised credential detection
+- **Required MFA**: Require multi-factor authentication for every Cognito user (the sample leaves it optional)
 - **WAF Integration**: Add AWS WAF to CloudFront and API Gateway for protection against common web exploits
+- **Geo Restriction**: Limit the CloudFront distribution to the countries you serve
 - **VPC Deployment**: Deploy Lambda functions in a VPC with private subnets for network isolation
 - **Custom Domain with ACM**: Use custom domain names with AWS Certificate Manager certificates
 - **Access Logging**: Enable CloudFront and API Gateway access logging for audit trails

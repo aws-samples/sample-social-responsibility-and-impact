@@ -274,6 +274,10 @@ export class WeatherAlertComputeStack extends cdk.Stack {
             reason: 'AWSLambdaBasicExecutionRole is AWS managed policy for Lambda execution. Required for CloudWatch Logs access.',
             appliesTo: ['Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'],
           },
+          {
+            id: 'AwsSolutions-L1',
+            reason: 'Python 3.14 is a supported Lambda runtime and is the runtime this sample was published and tested on. Move to a newer runtime after testing your own deployment.',
+          },
         ],
         true // Apply to children (role, policy)
       );
