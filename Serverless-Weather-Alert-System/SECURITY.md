@@ -37,8 +37,8 @@ since the October scan were cleared.
 
 **Scope**: AWS internal Content Security Review scan plus gitleaks, detect-secrets, semgrep, bandit,
 pip-audit, npm audit, trivy, checkov, and a manual code review of all first-party code.
-**Status**: Remediation in progress on this branch.
-**History rewrite (2026-10-30)**: the repository history was rewritten to remove committed deployment artifacts and a non-synthetic example data row. Commit hashes before this date have changed. If you cloned or forked the repository before 2026-10-30, delete your copy and clone again.
+**Status**: Remediation complete.
+**History rewrite (2026-12-24)**: the repository history was rewritten to remove committed deployment artifacts and a non-synthetic example data row. Commit hashes before this date have changed. If you cloned or forked the repository before 2026-12-24, delete your copy and clone again.
 
 **Changes**:
 - Removed deployment artifacts that had been committed with environment identifiers (`web-ui/.env`,
