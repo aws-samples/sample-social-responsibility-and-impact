@@ -1,8 +1,8 @@
 # CDK
 cdk/node_modules/
 cdk/cdk.out/
-cdk/*.js
-cdk/*.d.ts
+cdk/**/*.js
+cdk/**/*.d.ts
 cdk/.DS_Store
 
 # Lambda
@@ -137,3 +137,6 @@ cdk/response*.json
 response*.json
 payload.json
 cdk - Copy/
+
+# Synthetic template is intentionally tracked (all other data files stay ignored)
+!scripts/sample-data-template.csv

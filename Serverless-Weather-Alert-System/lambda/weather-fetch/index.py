@@ -1,14 +1,14 @@
 import os
 import json
 import time
-import requests
-import boto3
 import ssl
+import boto3
+import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.ssl_ import create_urllib3_context
 
 # Environment variables set by CDK
-TOMORROW_IO_API_KEY = os.environ['TOMORROW_IO_API_KEY']
+TOMORROW_IO_SECRET_NAME = os.environ['TOMORROW_IO_SECRET_NAME']
 WEATHER_RESULT_QUEUE_URL = os.environ['WEATHER_RESULT_QUEUE_URL']
 TEMP_THRESHOLD_C = float(os.environ.get('TEMP_THRESHOLD_C', 32))
 
@@ -17,9 +17,11 @@ THRESHOLD_FIELD = os.environ.get('THRESHOLD_FIELD', 'temperature')
 THRESHOLD_OPERATOR = os.environ.get('THRESHOLD_OPERATOR', 'gte')  # gte, lte, eq
 
 sqs = boto3.client("sqs")
+secretsmanager = boto3.client("secretsmanager")
 
-# DEMO MODE: Set to False for production filtering
-DEMO_MODE = True  # Enabled for testing - processes all locations regardless of temperature
+# DEMO MODE: when 'true', every location is forwarded regardless of temperature (testing only).
+# Controlled by the DEMO_MODE environment variable set in the CDK stack; defaults to off.
+DEMO_MODE = os.environ.get('DEMO_MODE', 'false').strip().lower() == 'true'
 
 # Create a custom SSL context that enforces TLS 1.2+
 class TLSAdapter(HTTPAdapter):
@@ -32,6 +34,22 @@ class TLSAdapter(HTTPAdapter):
 # Create a session with secure TLS configuration
 session = requests.Session()
 session.mount('https://', TLSAdapter())
+
+TOMORROW_IO_FORECAST_URL = "https://api.tomorrow.io/v4/weather/forecast"
+
+_api_key = None
+
+def get_api_key():
+    """
+    Read the Tomorrow.io API key from Secrets Manager once per container and cache it.
+    The key is fetched at runtime with the function's execution role, so it never appears
+    in environment variables, the CloudFormation template, or CloudWatch Logs.
+    """
+    global _api_key
+    if _api_key is None:
+        secret = secretsmanager.get_secret_value(SecretId=TOMORROW_IO_SECRET_NAME)
+        _api_key = secret['SecretString'].strip()
+    return _api_key
 
 def lambda_handler(event, context):
     """
@@ -53,27 +71,28 @@ def lambda_handler(event, context):
         lon = msg.get("longitude")
         today = msg.get("todayDate")
 
-        # Build Tomorrow.io API call for daily forecast
-        # Note: API key is not logged for security
-        url = (
-            f"https://api.tomorrow.io/v4/weather/forecast?"
-            f"location={lat},{lon}&apikey={TOMORROW_IO_API_KEY}&timesteps=1d"
-        )
+        # Daily forecast request. The API key travels in a request header, not in the URL,
+        # so it cannot leak through exception messages or access logs that include the URL.
+        params = {"location": f"{lat},{lon}", "timesteps": "1d"}
+        headers = {"apikey": get_api_key(), "accept": "application/json"}
 
         try:
-            response = session.get(url, timeout=10)
+            response = session.get(TOMORROW_IO_FORECAST_URL, params=params, headers=headers, timeout=10)
             response.raise_for_status()
             data = response.json()
             print(f"[WeatherFetchFn] Successfully fetched weather data")
-        except Exception as e:
-            print(f"[WeatherFetchFn] Failed to fetch weather data: {e}")
+        except requests.RequestException as e:
+            # Log the exception class and HTTP status only. The raw exception text includes
+            # the request URL and must not be written to logs.
+            status = getattr(getattr(e, 'response', None), 'status_code', None)
+            print(f"[WeatherFetchFn] Failed to fetch weather data: {type(e).__name__} status={status}")
             continue
 
         try:
             daily = data["timelines"]["daily"][0]
             max_temp = float(daily["values"]["temperatureMax"])
-        except Exception as e:
-            print(f"[WeatherFetchFn] Could not parse forecast: {e}")
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            print(f"[WeatherFetchFn] Could not parse forecast: {type(e).__name__}")
             continue
 
         # Temperature filtering logic

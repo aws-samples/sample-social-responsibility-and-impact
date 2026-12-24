@@ -35,7 +35,6 @@ const computeStack = new WeatherAlertComputeStack(app, 'WeatherAlertComputeStack
   weatherResultQueue: dataStack.weatherResultQueue,
   adviceRequestQueue: dataStack.adviceRequestQueue,
   notifyQueue: dataStack.notifyQueue,
-  dataBucket: dataStack.dataBucket,
 });
 
 // Web hosting: CloudFront, Cognito, S3, API Gateway
@@ -43,6 +42,7 @@ const webHostingStack = new WeatherAlertWebHostingStack(app, 'WeatherAlertWebHos
   env,
   description: 'Secure web hosting with CloudFront and Cognito authentication',
   notifyQueue: dataStack.notifyQueue,
+  accessLogsBucket: dataStack.accessLogsBucket,
 });
 
 // Monitoring: CloudWatch dashboards and alarms
@@ -59,8 +59,8 @@ const monitoringStack = new WeatherAlertMonitoringStack(app, 'WeatherAlertMonito
 });
 
 // Add dependencies
-computeStack.addDependency(dataStack);
-webHostingStack.addDependency(dataStack);
-monitoringStack.addDependency(computeStack);
+computeStack.addStackDependency(dataStack);
+webHostingStack.addStackDependency(dataStack);
+monitoringStack.addStackDependency(computeStack);
 
 app.synth();

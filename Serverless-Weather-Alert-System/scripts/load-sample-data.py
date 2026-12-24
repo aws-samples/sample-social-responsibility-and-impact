@@ -2,7 +2,7 @@
 """
 Load maternal data from S3 Excel file into DynamoDB.
 Usage: python load-sample-data.py <s3-bucket> <s3-key> <table-name>
-Example: python load-sample-data.py weather-alert-data-123456789 maternal-data.xlsx MumBaseTable
+Example: python load-sample-data.py <your-data-bucket> maternal-data.xlsx MumBaseTable
 
 The script tracks progress and can resume from where it left off if interrupted.
 """
@@ -140,7 +140,7 @@ def load_excel_to_dynamodb(s3_bucket, s3_key, table_name):
 if __name__ == '__main__':
     if len(sys.argv) != 4:
         print("Usage: python load-sample-data.py <s3-bucket> <s3-key> <table-name>")
-        print("Example: python load-sample-data.py weather-alert-data-123456789012 maternal-data.xlsx MumBaseTable")
+        print("Example: python load-sample-data.py <your-data-bucket> maternal-data.xlsx MumBaseTable")
         sys.exit(1)
     
     s3_bucket = sys.argv[1]

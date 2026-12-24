@@ -4,11 +4,11 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import { Construct } from 'constructs';
-import { NagSuppressions } from 'cdk-nag';
 
 export class WeatherAlertDataStack extends cdk.Stack {
   public readonly mumTable: dynamodb.Table;
   public readonly dataBucket: s3.Bucket;
+  public readonly accessLogsBucket: s3.Bucket;
   public readonly locationFetchQueue: sqs.Queue;
   public readonly locationFetchDLQ: sqs.Queue;
   public readonly weatherResultQueue: sqs.Queue;
@@ -47,6 +47,25 @@ export class WeatherAlertDataStack extends cdk.Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
+    // Dedicated bucket for S3 server access logs from the data and web-UI buckets.
+    // Logs are delivered through a bucket policy (BucketOwnerEnforced), kept 90 days, then expired.
+    this.accessLogsBucket = new s3.Bucket(this, 'WeatherAlertAccessLogsBucket', {
+      bucketName: `weather-alert-access-logs-${this.account}`,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
+      enforceSSL: true,
+      versioned: true,
+      lifecycleRules: [
+        {
+          id: 'ExpireAccessLogs',
+          expiration: cdk.Duration.days(90),
+          noncurrentVersionExpiration: cdk.Duration.days(30),
+        },
+      ],
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
     // S3 Bucket for initial data uploads and backups
     this.dataBucket = new s3.Bucket(this, 'WeatherAlertDataBucket', {
       bucketName: `weather-alert-data-${this.account}`,
@@ -54,6 +73,8 @@ export class WeatherAlertDataStack extends cdk.Stack {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       versioned: true,
       enforceSSL: true, // CDK Nag: Enforce SSL for all requests
+      serverAccessLogsBucket: this.accessLogsBucket,
+      serverAccessLogsPrefix: 'data-bucket/',
       lifecycleRules: [
         {
           id: 'ArchiveOldData',
@@ -67,18 +88,6 @@ export class WeatherAlertDataStack extends cdk.Stack {
       ],
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
-
-    // CDK Nag Suppression: S3 access logging not needed for sample project
-    // In production, enable access logging to a separate logging bucket
-    NagSuppressions.addResourceSuppressions(
-      this.dataBucket,
-      [
-        {
-          id: 'AwsSolutions-S1',
-          reason: 'S3 access logging not required for AWS Sample project. Customers can enable in production deployments.',
-        },
-      ]
-    );
 
     // Dead Letter Queue for LocationFetch
     this.locationFetchDLQ = new sqs.Queue(this, 'LocationFetchDLQ', {

@@ -68,20 +68,20 @@ python load-sample-data.py $DATA_BUCKET data/your-data.xlsx MumBaseTable
 
 ```bash
 # Upload Excel file
-aws s3 cp maternal-profiles.xlsx s3://weather-alert-data-123456789/maternal-profiles.xlsx
+aws s3 cp maternal-profiles.xlsx s3://$DATA_BUCKET/maternal-profiles.xlsx
 
 # Load into DynamoDB
-python load-sample-data.py weather-alert-data-123456789 maternal-profiles.xlsx MumBaseTable
+python load-sample-data.py $DATA_BUCKET maternal-profiles.xlsx MumBaseTable
 ```
 
 ### Example 2: Load Agriculture Data
 
 ```bash
 # Upload CSV file
-aws s3 cp farmers.csv s3://weather-alert-data-123456789/farmers.csv
+aws s3 cp farmers.csv s3://$DATA_BUCKET/farmers.csv
 
 # Load into DynamoDB
-python load-sample-data.py weather-alert-data-123456789 farmers.csv FarmersTable
+python load-sample-data.py $DATA_BUCKET farmers.csv FarmersTable
 ```
 
 ### Example 3: Resume After Interruption
@@ -89,7 +89,7 @@ python load-sample-data.py weather-alert-data-123456789 farmers.csv FarmersTable
 If the script is interrupted, it automatically saves progress. Simply run the same command again:
 
 ```bash
-python load-sample-data.py weather-alert-data-123456789 data.xlsx MumBaseTable
+python load-sample-data.py $DATA_BUCKET data.xlsx MumBaseTable
 # Output: "Resuming from row 1523..."
 ```
 
@@ -106,16 +106,16 @@ python load-sample-data.py weather-alert-data-123456789 data.xlsx MumBaseTable
 
 ### CSV Format
 
-See `sample-data-template.csv` for a complete example with real data structure.
+See `sample-data-template.csv` for a complete example. Every row in that file is synthetic; the identifiers, facilities, and dates are invented and do not correspond to any person or clinic.
 
 ```csv
 contact_uuid,language,status,anc_pnc_value,facility_code,medical_conditions,edd,delivery_date,facility_name,latitude,longitude
-00000000-0000-4000-8000-000000000001,SWH,active,PNC,1001,"anemia,",2025-06-15,,Example Health Centre A,-1.29,36.82
+00000000-0000-4000-8000-000000000001,SWH,active,PNC,1001,"anemia",2025-06-15,,Example Health Centre A,-1.29,36.82
 ```
 
 ### Excel Format
 
-Same columns as CSV, but in Excel format (.xlsx or .xls). See `Climate_Riskscreening Mums-SAMPLE.xlsx` for a full example.
+Same columns as CSV, but in Excel format (.xlsx or .xls).
 
 ### Field Specifications
 
@@ -174,16 +174,14 @@ python load-sample-data.py ...
 
 ## Security Notes
 
+- ⚠️ **Recipient records are health-related personal data.** Pregnancy status, medical conditions, delivery dates, phone numbers, and locations may be regulated under Kenya's Data Protection Act, the GDPR, HIPAA, or local law. Adopters own consent, minimization, retention, and compliance under the AWS shared responsibility model. See [RESPONSIBLE_AI.md](../RESPONSIBLE_AI.md).
+- ⚠️ **Use synthetic data only with this sample.** `sample-data-template.csv` is fictional. Never commit real recipient exports.
 - ⚠️ **Never commit data files to Git** - Data files are excluded via .gitignore
 - ✅ Store data files in S3 with appropriate access controls
 - ✅ Use IAM roles with least-privilege permissions
 - ✅ Enable S3 bucket encryption
 - ✅ Enable S3 versioning for data recovery
 
-## Additional Scripts
-
-- `prepare-for-gitlab.sh` - Prepares repository for GitLab push
-- `verify-before-push.ps1` - Verifies no PII before pushing to Git
 
 ---
 

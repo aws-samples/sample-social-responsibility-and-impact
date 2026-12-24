@@ -1,0 +1,7 @@
+contact_uuid,language,status,anc_pnc_value,facility_code,medical_conditions,edd,delivery_date,facility_name,latitude,longitude
+00000000-0000-4000-8000-000000000001,SWH,active,PNC,1001,"anemia",2025-06-15,,Example Health Centre A,-1.29,36.82
+00000000-0000-4000-8000-000000000002,ENG,active,ANC,1002,"none",2025-11-20,,Example Health Centre B,-0.10,34.75
+00000000-0000-4000-8000-000000000003,SWH,active,ANC,1003,"hypertension",2025-12-05,,Example Dispensary C,-4.05,39.67
+00000000-0000-4000-8000-000000000004,ENG,active,PNC,1001,"gestational diabetes",2025-02-01,2025-02-03,Example Health Centre A,-1.29,36.82
+00000000-0000-4000-8000-000000000005,SWH,inactive,PNC,1004,"none",2024-09-14,2024-09-12,Example Clinic D,0.52,35.27
+00000000-0000-4000-8000-000000000006,ENG,active,ANC,1002,"anemia,hypertension",2026-01-30,,Example Health Centre B,-0.10,34.75

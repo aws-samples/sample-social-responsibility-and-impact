@@ -8,6 +8,7 @@ Get the Serverless Weather Alert System running in 30 minutes.
 - AWS CLI v2 configured
 - Node.js 18+ and npm
 - Python 3.14+
+- Docker or Finch (CDK bundles Python dependencies in a Lambda build container at synth time; with Finch, run CDK with `CDK_DOCKER=finch`)
 - Weather API key ([Get free key](https://www.tomorrow.io/weather-api/))
 
 ## Step 1: Set Your Region
@@ -66,11 +67,14 @@ USER_POOL_ID=$(aws cloudformation describe-stacks \
   --output text \
   --region $AWS_REGION)
 
+# Generate a one-time temporary password that meets the pool policy (12+ chars, upper, lower, digit, symbol)
+TEMP_PASSWORD="Tmp-$(openssl rand -base64 12 | tr -d '/+=')9!"
+
 aws cognito-idp admin-create-user \
   --user-pool-id $USER_POOL_ID \
   --username admin \
   --user-attributes Name=email,Value=admin@example.com Name=email_verified,Value=true \
-  --temporary-password "TempPass123!" \
+  --temporary-password "$TEMP_PASSWORD" \
   --message-action SUPPRESS \
   --region $AWS_REGION
 ```
@@ -124,7 +128,7 @@ echo "🌐 Web UI: $WEBSITE_URL"
 
 Login with:
 - Username: `admin`
-- Password: `TempPass123!`
+- Password: the temporary password you generated in Step 6 (`echo $TEMP_PASSWORD` to print it)
 
 ## Step 10: Test the System
 

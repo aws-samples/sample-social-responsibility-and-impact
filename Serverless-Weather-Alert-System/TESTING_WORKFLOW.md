@@ -1,5 +1,9 @@
 # Complete Testing Workflow - Serverless Weather Alert System
 
+> **Responsible AI and data protection.** This sample generates health and safety advice with a foundation model and handles health-related personal data. Generated messages are general information, not medical advice, and need clinician or program-owner review before real recipients are messaged. Adopters own compliance with data-protection law and SMS consent. Read [RESPONSIBLE_AI.md](RESPONSIBLE_AI.md) before deploying with real data.
+
+Test with the synthetic rows in `scripts/sample-data-template.csv`, never with real recipient records.
+
 ## 📋 Current Status
 
 ✅ **Infrastructure Deployed** - All 4 stacks successfully deployed
@@ -255,7 +259,9 @@ aws sqs get-queue-attributes \
   --region us-east-1
 
 # 4. Check if DEMO_MODE is enabled (bypasses temperature threshold)
-# Look in lambda/weather-fetch/index.py for DEMO_MODE = True
+aws lambda get-function-configuration --function-name WeatherAlert-WeatherFetch \
+  --query 'Environment.Variables.DEMO_MODE' --output text --region us-east-1
+# Enable for testing with: DEMO_MODE=true cdk deploy WeatherAlertComputeStack
 ```
 
 ### Issue 2: Weather API Errors

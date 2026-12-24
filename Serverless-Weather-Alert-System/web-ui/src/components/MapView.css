@@ -66,6 +66,14 @@
 
 /* Error/Fallback view */
 .map-error {
+  /* Overlay on top of the (empty) map so the layout does not jump when data arrives */
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1000;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 8px;
   padding: 2rem;
   text-align: center;
 }
