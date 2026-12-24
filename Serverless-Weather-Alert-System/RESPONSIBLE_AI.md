@@ -45,7 +45,9 @@ minimum:
 
 The message-generator function reads an optional guardrail identifier and version from its
 environment and applies them when present. Create the guardrail in the console or with
-infrastructure code, then set those values before enabling delivery.
+infrastructure code, then set `BEDROCK_GUARDRAIL_ID` and `BEDROCK_GUARDRAIL_VERSION` in your shell
+before `cdk deploy WeatherAlertComputeStack`. The deploy passes both to the function and grants
+`bedrock:ApplyGuardrail` on that one guardrail only. Do this before enabling delivery.
 
 ## Disclaimer in every message
 

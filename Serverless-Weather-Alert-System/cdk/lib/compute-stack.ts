@@ -130,6 +130,8 @@ export class WeatherAlertComputeStack extends cdk.Stack {
     );
 
     // 3. MessageGeneratorFn - Generates personalized messages using Bedrock
+    // Optional Amazon Bedrock Guardrail, set at deploy time as a guardrail ID or a full ARN.
+    const guardrailId = (process.env.BEDROCK_GUARDRAIL_ID ?? '').trim();
     this.adviceFn = new lambda.Function(this, 'MessageGeneratorFn', {
       ...commonLambdaProps,
       functionName: 'WeatherAlert-MessageGenerator',
@@ -145,8 +147,8 @@ export class WeatherAlertComputeStack extends cdk.Stack {
         BEDROCK_KNOWLEDGE_BASE_ID: cdk.Fn.importValue('WeatherAlertBedrockKBId'),
         BEDROCK_MODEL_ID: 'anthropic.claude-3-sonnet-20240229-v1:0',
         BEDROCK_SYSTEM_PROMPT: 'You are a maternal health advisor providing supportive, actionable health advice to pregnant and postpartum mothers based on weather forecasts.',
-        // Set both to apply an Amazon Bedrock Guardrail to every generation call (see RESPONSIBLE_AI.md).
-        BEDROCK_GUARDRAIL_ID: process.env.BEDROCK_GUARDRAIL_ID ?? '',
+        // Set both before `cdk deploy` to apply an Amazon Bedrock Guardrail to every generation call (see RESPONSIBLE_AI.md).
+        BEDROCK_GUARDRAIL_ID: guardrailId,
         BEDROCK_GUARDRAIL_VERSION: process.env.BEDROCK_GUARDRAIL_VERSION ?? '',
       },
     });
@@ -165,15 +167,20 @@ export class WeatherAlertComputeStack extends cdk.Stack {
       })
     );
 
-    this.adviceFn.addToRolePolicy(
-      new iam.PolicyStatement({
-        effect: iam.Effect.ALLOW,
-        actions: ['bedrock:ApplyGuardrail'],
-        resources: [
-          `arn:aws:bedrock:${this.region}:${this.account}:guardrail/*`,
-        ],
-      })
-    );
+    // Granted only when a guardrail is configured, and only on that guardrail.
+    if (guardrailId) {
+      this.adviceFn.addToRolePolicy(
+        new iam.PolicyStatement({
+          effect: iam.Effect.ALLOW,
+          actions: ['bedrock:ApplyGuardrail'],
+          resources: [
+            guardrailId.startsWith('arn:')
+              ? guardrailId
+              : `arn:aws:bedrock:${this.region}:${this.account}:guardrail/${guardrailId}`,
+          ],
+        })
+      );
+    }
 
     this.adviceFn.addToRolePolicy(
       new iam.PolicyStatement({
@@ -292,12 +299,11 @@ export class WeatherAlertComputeStack extends cdk.Stack {
         [
           {
             id: 'AwsSolutions-IAM5',
-            reason: 'Sample project: Wildcard permissions required for CloudWatch Logs (log stream creation), DynamoDB queries, Bedrock Knowledge Base access, and the Secrets Manager random-suffix ARN that fromSecretNameV2 grants. Production should scope to specific resources.',
+            reason: 'Sample project: Wildcard permissions required for CloudWatch Logs (log stream creation), DynamoDB queries, and the Secrets Manager random-suffix ARN that fromSecretNameV2 grants. Production should scope to specific resources.',
             appliesTo: [
               'Resource::*',
               'Action::logs:CreateLogStream',
               'Action::logs:PutLogEvents',
-              `Resource::arn:aws:bedrock:${this.region}:${this.account}:guardrail/*`,
               'Resource::<MumBaseTableF15CC75C.Arn>/index/*',
               `Resource::arn:<AWS::Partition>:secretsmanager:${this.region}:${this.account}:secret:weather-alert-system/api-key-??????`,
               `Resource::arn:<AWS::Partition>:secretsmanager:${this.region}:${this.account}:secret:weather-alert-system/sms-credentials-??????`,

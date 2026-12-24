@@ -30,6 +30,8 @@ since the October scan were cleared.
   pass the rule on their own.
 - Added required MFA and CloudFront geo restriction to the production recommendations in `README.md`.
 - Labeled the reference-deployment figures in `README.md` and `ARCHITECTURE.md` as illustrative.
+- Scoped the message generator's `bedrock:ApplyGuardrail` permission to the configured guardrail. It is
+  granted only when `BEDROCK_GUARDRAIL_ID` is set at deploy time.
 
 #### October 2026 - Full security re-scan and remediation
 
